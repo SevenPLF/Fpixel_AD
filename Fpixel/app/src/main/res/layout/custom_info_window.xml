@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@android:color/white"
+    android:padding="8dp"
+    android:orientation="vertical">
+
+    <!-- 标题区域，包含标题和激活层数圆圈 -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        
+        <!-- 标题（当前地址） -->
+        <TextView
+            android:id="@+id/info_window_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="当前地址"
+            android:textColor="@android:color/black"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+        
+        <!-- 标题后显示激活层数圆圈 -->
+        <RelativeLayout
+            android:id="@+id/info_window_layer_circle"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:background="@drawable/layer_circle_background"
+            android:gravity="center"
+            android:layout_marginLeft="6dp">
+
+            <TextView
+                android:id="@+id/info_window_layer_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </RelativeLayout>
+    </LinearLayout>
+
+    <!-- 内容（最后激活的lable） -->
+    <TextView
+        android:id="@+id/info_window_content"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="内容"
+        android:textColor="@android:color/darker_gray"
+        android:textSize="12sp"
+        android:layout_marginTop="4dp" />
+
+</LinearLayout>

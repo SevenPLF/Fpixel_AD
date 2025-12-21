@@ -1,0 +1,114 @@
+    /**
+     * 获取当前位置并进行验证
+     */
+    private fun getCurrentLocationAndVerify() {
+        // 重新获取定位
+        locationClient.startLocation()
+        
+        // 1秒后检查定位结果并进行验证
+        android.os.Handler().postDelayed({"},
+            runOnUiThread {
+                // 检查是否有定位结果
+                if (currentLocation != null && currentLocation?.errorCode == 0) {
+                    // 打印当前地址
+                    Log.d("Publish", "当前地址：$currentAddress")
+                    Toast.makeText(this, "当前地址：$currentAddress", Toast.LENGTH_SHORT).show()
+                    
+                    // 执行完整的验证逻辑
+                    performVerification()
+                } else {
+                    Toast.makeText(this, "获取定位失败，请重试", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }, 1000)
+    }
+    
+    /**
+     * 执行完整的验证逻辑
+     */
+    private fun performVerification() {
+        // 步骤1：判断当前地址是否是政府部门或官方媒体地址
+        val isOfficialAddress = isOfficialOrGovernmentAddress(currentAddress)
+        Log.d("Verification", "步骤1：当前地址是否为政府/官方媒体地址: $isOfficialAddress")
+        
+        if (isOfficialAddress) {
+            // 步骤2：查询当前用户类型
+            val userType = getCurrentUserType()
+            Log.d("Verification", "步骤2：当前用户类型: $userType")
+            
+            if (userType == "official" || userType == "government") {
+                // 步骤3：检查UserProfile地址与当前定位地址是否相同
+                val profileAddress = getUserProfileAddress()
+                val isAddressSame = isCurrentAddressSameAsProfile(profileAddress, currentAddress)
+                Log.d("Verification", "步骤3：UserProfile地址与当前地址是否相同: $isAddressSame")
+                
+                if (isAddressSame) {
+                    // 步骤3：相同，允许发布
+                    allowPublish()
+                } else {
+                    // 步骤4：不相同，不允许发布
+                    disallowPublish()
+                }
+            } else {
+                // 非官方媒体/政府部门用户，允许发布
+                allowPublish()
+            }
+        } else {
+            // 步骤5：不属于政府/官方媒体地址，允许发布
+            allowPublish()
+        }
+    }
+    
+    /**
+     * 检查当前地址是否是政府部门或官方媒体地址
+     */
+    private fun isOfficialOrGovernmentAddress(address: String): Boolean {
+        // 模拟UserTypeChangeRecord查询结果
+        val officialAddresses = listOf(
+            "政府", "人民政府", "部委", "部", "局", "厅", 
+            "官方媒体", "电视台", "报社", "通讯社", "广播电台"
+        )
+        return officialAddresses.any { address.contains(it, ignoreCase = true) }
+    }
+    
+    /**
+     * 获取当前用户类型
+     */
+    private fun getCurrentUserType(): String {
+        // 模拟用户类型，实际项目中需要从UserProfile获取
+        return "normal" // 默认普通用户
+    }
+    
+    /**
+     * 获取UserProfile中的地址
+     */
+    private fun getUserProfileAddress(): String {
+        // 模拟UserProfile地址，实际项目中需要从UserProfile获取
+        return "北京市朝阳区人民政府"
+    }
+    
+    /**
+     * 检查当前地址与UserProfile地址是否相同
+     */
+    private fun isCurrentAddressSameAsProfile(profileAddress: String, currentAddress: String): Boolean {
+        return currentAddress.contains(profileAddress, ignoreCase = true) || 
+               profileAddress.contains(currentAddress, ignoreCase = true)
+    }
+    
+    /**
+     * 允许发布，显示信息窗口
+     */
+    private fun allowPublish() {
+        currentMarker?.showInfoWindow()
+        Toast.makeText(this, "验证通过，可以发布内容，点击气泡修改标题和内容", Toast.LENGTH_SHORT).show()
+        Log.d("Verification", "验证通过，允许发布")
+    }
+    
+    /**
+     * 不允许发布，显示错误信息
+     */
+    private fun disallowPublish() {
+        currentMarker?.hideInfoWindow()
+        Toast.makeText(this, "当前用户只能在固定位置发布信息", Toast.LENGTH_SHORT).show()
+        Log.d("Verification", "验证失败，禁止发布")
+    }
