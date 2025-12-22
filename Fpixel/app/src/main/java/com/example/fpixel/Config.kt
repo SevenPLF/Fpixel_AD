@@ -5,7 +5,7 @@ package com.example.fpixel
  */
 object Config {
     // 服务器IP地址，统一管理
-    private const val SERVER_IP = "192.168.1.7"
+    private const val SERVER_IP = "192.168.100.199"
     
     // 服务器端口
     private const val SERVER_PORT = "8000"

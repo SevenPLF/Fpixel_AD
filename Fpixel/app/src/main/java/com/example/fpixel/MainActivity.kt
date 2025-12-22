@@ -91,6 +91,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var detailTitle: TextView
     private lateinit var detailContent: TextView
     private lateinit var btnClose: Button
+    private lateinit var btnExtendTime: LinearLayout
     private lateinit var tvRemainingTime: TextView
     private lateinit var detailLayerCircle: RelativeLayout
     private lateinit var detailLayerText: TextView
@@ -635,6 +636,7 @@ class MainActivity : AppCompatActivity() {
         detailTitle = findViewById<TextView>(R.id.detail_title)
         detailContent = findViewById<TextView>(R.id.detail_content)
         btnClose = findViewById<Button>(R.id.btn_close)
+        btnExtendTime = findViewById<LinearLayout>(R.id.btn_extend_time)
         tvRemainingTime = findViewById<TextView>(R.id.tv_remaining_time)
         detailLayerCircle = findViewById<RelativeLayout>(R.id.detail_layer_circle)
         detailLayerText = findViewById<TextView>(R.id.detail_layer_text)
@@ -644,6 +646,12 @@ class MainActivity : AppCompatActivity() {
         btnClose.setOnClickListener {
             // 隐藏详细信息面板
             hideDetailPanel()
+        }
+        
+        // 设置加时按钮点击事件
+        btnExtendTime.setOnClickListener {
+            // 调用加时功能
+            extendActiveLayerTime()
         }
     }
     
@@ -689,6 +697,110 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Log.d("RemainingTime", "时间格式错误：${e.message}")
             return "时间格式错误"
+        }
+    }
+    
+    /**
+     * 为当前激活层加时
+     */
+    private fun extendActiveLayerTime() {
+        // 检查当前地址是否有激活层
+        if (currentActiveLayers == 0) {
+            Toast.makeText(this@MainActivity, "当前地址没有激活的层级，无法加时", Toast.LENGTH_SHORT).show()
+            return
+        }
+        
+        // 确定当前激活的是哪一层
+        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.CHINA)
+        val currentTime = sdf.format(Date())
+        
+        // 确定当前激活的层级索引
+        val layerIndex = when {
+            currentLayer3ExpireTime != null -> 3
+            currentLayer2ExpireTime != null -> 2
+            else -> 1
+        }
+        
+        Log.d("ExtendTime", "当前激活层：$layerIndex")
+        Log.d("ExtendTime", "当前地址：$currentAddress")
+        
+        // 从SharedPreferences获取JWT Token
+        val token = getJwtToken()
+        if (token.isEmpty()) {
+            Toast.makeText(this@MainActivity, "请先登录获取Token", Toast.LENGTH_SHORT).show()
+            // 跳转到登录页面
+            val intent = Intent(this@MainActivity, LoginActivity::class.java)
+            startActivity(intent)
+            return
+        }
+        
+        // 使用协程进行网络请求
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                Log.d("ExtendTime", "准备调用extendTime API")
+                // 调用后端API进行加时
+                val response = RetrofitClient.api.extendTime(
+                    "Bearer $token",
+                    ExtendTimeRequest(
+                        address = currentAddress,
+                        layer_index = layerIndex,
+                        current_time = currentTime
+                    )
+                )
+                
+                Log.d("ExtendTime", "API调用成功，response=$response")
+                // 在主线程中更新UI
+                withContext(Dispatchers.Main) {
+                    if (response.success) {
+                        // 更新当前激活层的过期时间
+                        when (layerIndex) {
+                            1 -> currentLayer1ExpireTime = response.layer1_expire_time
+                            2 -> currentLayer2ExpireTime = response.layer2_expire_time
+                            3 -> currentLayer3ExpireTime = response.layer3_expire_time
+                        }
+                        
+                        // 更新剩余时间显示
+                        if (currentActiveLayers > 0) {
+                            // 只显示最后激活的层的剩余时间
+                            val lastLayerExpireTime = when {
+                                currentLayer3ExpireTime != null -> currentLayer3ExpireTime
+                                currentLayer2ExpireTime != null -> currentLayer2ExpireTime
+                                else -> currentLayer1ExpireTime
+                            }
+                            if (lastLayerExpireTime != null) {
+                                tvRemainingTime.text = calculateRemainingTime(lastLayerExpireTime)
+                            } else {
+                                tvRemainingTime.text = "已过期"
+                            }
+                        }
+                        
+                        // 显示加时成功提示
+                        Toast.makeText(this@MainActivity, response.message, Toast.LENGTH_SHORT).show()
+                    } else {
+                        // 加时失败，显示原因
+                        Toast.makeText(this@MainActivity, response.message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: retrofit2.HttpException) {
+                // HTTP错误处理
+                withContext(Dispatchers.Main) {
+                    if (e.code() == 401) {
+                        // 401未授权，直接跳转到登录页面
+                        val intent = Intent(this@MainActivity, LoginActivity::class.java)
+                        startActivity(intent)
+                    } else {
+                        // 其他HTTP错误，显示默认错误信息
+                        Toast.makeText(this@MainActivity, "HTTP错误：${e.code()}", Toast.LENGTH_SHORT).show()
+                        Log.e("ExtendTime", "HTTP错误", e)
+                    }
+                }
+            } catch (e: Exception) {
+                // 其他网络请求失败
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, "网络请求失败：${e.message}", Toast.LENGTH_SHORT).show()
+                    Log.e("ExtendTime", "网络请求失败", e)
+                }
+            }
         }
     }
     

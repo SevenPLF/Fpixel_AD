@@ -930,3 +930,179 @@ def publish_content(request):
             "message": f"发布失败：{str(e)}"
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def extend_time(request):
+    """
+    为当前激活层加时API
+    1. 验证当前地址在Pixel_addres表中是否存在
+    2. 检查当前激活层是否为请求的层级
+    3. 检查当前激活层是否已失效
+    4. 为当前激活层增加1小时（3600秒）
+    5. 扣除操作用户1积分
+    """
+    print(f"[DEBUG] 加时请求参数：{request.data}")
+    try:
+        # 获取请求参数
+        address = request.data.get('address')
+        layer_index = request.data.get('layer_index')
+        current_time = request.data.get('current_time')
+        user = request.user
+        
+        # 参数验证
+        if not all([address, layer_index, current_time]):
+            return Response({
+                "success": False,
+                "message": "缺少必要参数"
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # 步骤1：验证地址是否存在
+        existing_address = Pixel_addres.objects.filter(addres=address).first()
+        if not existing_address:
+            return Response({
+                "success": False,
+                "message": "地址不存在"
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+        # 步骤2：获取当前时间（offset-naive，不带时区信息）
+        current_system_time = datetime.datetime.now()
+        
+        # 步骤3：检查每层是否处于激活状态
+        # 注意：existing_address.update_time1等是offset-aware（带时区信息），需要转换为offset-naive后再比较
+        try:
+            layer1_active = bool(existing_address.u1 and existing_address.z1 != "4294967295" and (existing_address.update_time1.replace(tzinfo=None) + timedelta(seconds=existing_address.del_time1)) > current_system_time)
+            layer2_active = bool(existing_address.u2 and existing_address.z2 != "4294967295" and (existing_address.update_time2.replace(tzinfo=None) + timedelta(seconds=existing_address.del_time2)) > current_system_time)
+            layer3_active = bool(existing_address.u3 and existing_address.z3 != "4294967295" and (existing_address.update_time3.replace(tzinfo=None) + timedelta(seconds=existing_address.del_time3)) > current_system_time)
+        except Exception as e:
+            print(f"[ERROR] 检查激活状态失败：{str(e)}")
+            layer1_active = False
+            layer2_active = False
+            layer3_active = False
+        
+        # 计算激活的层数
+        active_layers = sum([int(layer1_active), int(layer2_active), int(layer3_active)])
+        
+        # 步骤4：判断当前激活的是哪一层
+        current_active_layer = None
+        if layer3_active:
+            current_active_layer = 3
+        elif layer2_active:
+            current_active_layer = 2
+        elif layer1_active:
+            current_active_layer = 1
+        
+        print(f"[DEBUG] 当前激活层：{current_active_layer}")
+        print(f"[DEBUG] 请求加时层：{layer_index}")
+        
+        # 步骤5：检查请求的层级是否为当前激活层
+        if current_active_layer != layer_index:
+            return Response({
+                "success": False,
+                "message": "请求的层级不是当前激活层，无法加时"
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # 步骤6：检查用户积分是否足够
+        user_profile = UserProfile.objects.filter(user=user).first()
+        if not user_profile:
+            return Response({
+                "success": False,
+                "message": "用户信息不存在"
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+        if user_profile.user_points < 1:
+            return Response({
+                "success": False,
+                "message": "积分不足，加时需要1积分"
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # 步骤7：为当前激活层增加1小时（3600秒）
+        update_fields = []
+        
+        if layer_index == 1:
+            existing_address.del_time1 += 3600
+            update_fields.append('del_time1')
+        elif layer_index == 2:
+            existing_address.del_time2 += 3600
+            update_fields.append('del_time2')
+        elif layer_index == 3:
+            existing_address.del_time3 += 3600
+            update_fields.append('del_time3')
+        
+        # 更新最后更新时间
+        existing_address.update_time = datetime.datetime.now()
+        update_fields.append('update_time')
+        
+        # 保存更新
+        existing_address.save(update_fields=update_fields)
+        
+        # 步骤8：扣除用户1积分
+        user_profile.user_points -= 1
+        user_profile.save()
+        
+        # 步骤9：重新计算激活层信息，确保获取到最新的激活层信息
+        layer1_active = bool(existing_address.u1 and existing_address.z1 != "4294967295" and (existing_address.update_time1.replace(tzinfo=None) + timedelta(seconds=existing_address.del_time1)) > current_system_time)
+        layer2_active = bool(existing_address.u2 and existing_address.z2 != "4294967295" and (existing_address.update_time2.replace(tzinfo=None) + timedelta(seconds=existing_address.del_time2)) > current_system_time)
+        layer3_active = bool(existing_address.u3 and existing_address.z3 != "4294967295" and (existing_address.update_time3.replace(tzinfo=None) + timedelta(seconds=existing_address.del_time3)) > current_system_time)
+        
+        # 计算各层的过期时间
+        layer1_expire_time = (existing_address.update_time1.replace(tzinfo=None) + timedelta(seconds=existing_address.del_time1)).strftime("%Y-%m-%d %H:%M:%S") if layer1_active else None
+        layer2_expire_time = (existing_address.update_time2.replace(tzinfo=None) + timedelta(seconds=existing_address.del_time2)).strftime("%Y-%m-%d %H:%M:%S") if layer2_active else None
+        layer3_expire_time = (existing_address.update_time3.replace(tzinfo=None) + timedelta(seconds=existing_address.del_time3)).strftime("%Y-%m-%d %H:%M:%S") if layer3_active else None
+        
+        # 获取各层的操作用户
+        layer1_operator = existing_address.u1 if layer1_active else None
+        layer2_operator = existing_address.u2 if layer2_active else None
+        layer3_operator = existing_address.u3 if layer3_active else None
+        
+        # 获取最后激活一层的lable和操作用户（取最晚更新的激活层）
+        active_layers_info = []
+        if layer1_active:
+            active_layers_info.append((existing_address.update_time1.replace(tzinfo=None), existing_address.lable1, existing_address.u1))
+        if layer2_active:
+            active_layers_info.append((existing_address.update_time2.replace(tzinfo=None), existing_address.lable2, existing_address.u2))
+        if layer3_active:
+            active_layers_info.append((existing_address.update_time3.replace(tzinfo=None), existing_address.lable3, existing_address.u3))
+        
+        # 如果有激活层，按update_time排序，取最晚的
+        last_active_lable = ""
+        last_active_operator = None
+        if active_layers_info:
+            # 按update_time降序排序
+            active_layers_info.sort(key=lambda x: x[0], reverse=True)
+            # 取最晚更新的lable和操作用户
+            last_active_lable = active_layers_info[0][1]
+            last_active_operator = active_layers_info[0][2]
+        
+        # 步骤10：返回响应
+        return Response({
+            "success": True,
+            "message": "加时成功",
+            "data": {
+                "address": address,
+                "layer_index": layer_index,
+                "new_expire_time": layer1_expire_time if layer_index == 1 else layer2_expire_time if layer_index == 2 else layer3_expire_time
+            },
+            "active_layers": sum([int(layer1_active), int(layer2_active), int(layer3_active)]),
+            "layer1_expire_time": layer1_expire_time,
+            "layer2_expire_time": layer2_expire_time,
+            "layer3_expire_time": layer3_expire_time,
+            "layer1_operator": layer1_operator,
+            "layer2_operator": layer2_operator,
+            "layer3_operator": layer3_operator,
+            "last_active_lable": last_active_lable,
+            "last_active_operator": last_active_operator
+        }, status=status.HTTP_200_OK)
+        
+    except UserProfile.DoesNotExist:
+        return Response({
+            "success": False,
+            "message": "用户信息不存在"
+        }, status=status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        print(f"[ERROR] 加时失败：{str(e)}")
+        return Response({
+            "success": False,
+            "message": f"加时失败：{str(e)}"
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+

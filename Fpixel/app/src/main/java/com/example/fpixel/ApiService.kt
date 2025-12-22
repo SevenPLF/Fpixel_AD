@@ -124,3 +124,67 @@ class ActiveAddress(
     val active_layers: Int,
     val last_active_lable: String
 )
+
+// 请求数据类：加时
+class ExtendTimeRequest(
+    val address: String,
+    val layer_index: Int,
+    val current_time: String
+)
+
+// 响应数据类：加时
+class ExtendTimeResponse(
+    val success: Boolean,
+    val message: String,
+    val data: ExtendTimeData? = null,
+    val active_layers: Int? = null,
+    val layer1_expire_time: String? = null,
+    val layer2_expire_time: String? = null,
+    val layer3_expire_time: String? = null,
+    val layer1_operator: String? = null,
+    val layer2_operator: String? = null,
+    val layer3_operator: String? = null,
+    val last_active_lable: String? = null,
+    val last_active_operator: String? = null
+)
+
+// 加时数据类
+class ExtendTimeData(
+    val address: String,
+    val layer_index: Int,
+    val new_expire_time: String
+)
+
+// 更新ApiService接口，添加extendTime方法
+interface ApiService {
+    @POST("location-verify/")
+    suspend fun verifyLocation(
+        @Header("Authorization") token: String,
+        @Body request: VerifyLocationRequest
+    ): VerifyLocationResponse
+    
+    @POST("publish-content/")
+    suspend fun publishContent(
+        @Header("Authorization") token: String,
+        @Body request: PublishContentRequest
+    ): PublishContentResponse
+    
+    // 获取用户信息的API，使用GET请求
+    @retrofit2.http.GET("user-info/")
+    suspend fun getUserInfo(
+        @Header("Authorization") token: String
+    ): UserInfoResponse
+    
+    // 获取所有激活地址的API，使用GET请求
+    @retrofit2.http.GET("get-active-addresses/")
+    suspend fun getActiveAddresses(
+        @Header("Authorization") token: String
+    ): ActiveAddressesResponse
+    
+    // 加时API，使用POST请求
+    @POST("extend-time/")
+    suspend fun extendTime(
+        @Header("Authorization") token: String,
+        @Body request: ExtendTimeRequest
+    ): ExtendTimeResponse
+}

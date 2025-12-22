@@ -11,4 +11,5 @@ urlpatterns = [
     path('location-verify/', views.verify_location, name='verify_location'),
     path('publish-content/', views.publish_content, name='publish_content'),
     path('get-active-addresses/', views.get_active_addresses, name='get_active_addresses'),
+    path('extend-time/', views.extend_time, name='extend_time'),
 ]
